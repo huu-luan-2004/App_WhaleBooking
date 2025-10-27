@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 // No environment-specific host logic needed; backend serves absolute image URLs
 
 import '../../../models/accommodation.dart';
@@ -6,6 +7,8 @@ import '../../../models/room.dart';
 import '../../../services/explore_service.dart';
 import '../room/room_detail_screen.dart';
 import '../accommodation_rooms_screen.dart';
+import '../accommodations_map_screen.dart';
+import '../../openstreetmap_test.dart';
 
 class ExploreTab extends StatefulWidget {
   const ExploreTab({super.key});
@@ -73,12 +76,39 @@ class ExploreTabState extends State<ExploreTab> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text('Khách sạn nổi bật', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                    IconButton(
-                      icon: const Icon(Icons.tune),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bộ lọc đang phát triển')));
-                      },
-                    )
+                    Row(
+                      children: [
+                        if (kDebugMode)
+                          IconButton(
+                            icon: const Icon(Icons.map_outlined),
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const OpenStreetMapTestScreen(),
+                                ),
+                              );
+                            },
+                            tooltip: 'OpenStreetMap',
+                          ),
+                        IconButton(
+                          icon: const Icon(Icons.map),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const AccommodationsMapScreen(),
+                              ),
+                            );
+                          },
+                          tooltip: 'Xem bản đồ',
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.tune),
+                          onPressed: () {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bộ lọc đang phát triển')));
+                          },
+                        ),
+                      ],
+                    ),
                   ],
                 ),
 

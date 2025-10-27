@@ -34,8 +34,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   final _service = PaymentService();
   final _bookingSvc = BookingService();
   double? _depositRate; // e.g. 0.3
-  String _method = 'VNPAY';
-  String _mode = 'deposit'; // 'deposit' or 'full'
+  String _mode = 'deposit'; // 'deposit' | 'full'
   bool _initializing = true;
   List<Map<String, dynamic>> _transactions = [];
 
@@ -48,7 +47,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   Future<void> _load() async {
     final rate = await _service.getDepositRate();
-    setState(() { _depositRate = rate ?? 0.3; _initializing = false; });
+    setState(() {
+      _depositRate = rate ?? 0.3;
+      _initializing = false;
+    });
     await _refreshTransactions();
   }
 
@@ -77,14 +79,23 @@ class _PaymentScreenState extends State<PaymentScreen> {
   }
 
   Future<void> _startPayment() async {
-    final loai = _mode == 'deposit' ? 'Thanh toán cọc' : 'Thanh toán';
-    final (ok, data, message) = await _service.initPayment(
-      bookingId: widget.bookingId,
-      method: _method,
-      loaiGiaoDich: loai,
-      amount: 0,
-      isCoc: _mode == 'deposit',
-    );
+    // Use new backend endpoints that compute amounts server-side
+    (bool ok, PaymentInitData? data, String? message) result;
+    if (widget.showDepositOption) {
+      if (_mode == 'deposit') {
+        result = await _service.initDeposit30(bookingId: widget.bookingId);
+      } else {
+        // full 100%
+        result = await _service.initFullPayment(bookingId: widget.bookingId);
+      }
+    } else {
+      // Thanh toán bổ sung: dùng API đạt 70%
+      result = await _service.initSupplement70(bookingId: widget.bookingId);
+    }
+
+    final ok = result.$1;
+    final data = result.$2;
+    final message = result.$3;
     if (!ok || data == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message ?? 'Khởi tạo thanh toán thất bại')));
@@ -113,6 +124,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
       }
     }
   }
+
+  // No local amount calculations needed with new APIs
 
   String _fmtCurrency(num v) {
     final s = v.toStringAsFixed(0);
@@ -173,6 +186,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       // ignore: deprecated_member_use
                       onChanged: (v) => setState(() => _mode = v!),
                     ),
+                    
                   ] else ...[
                     Container(
                       padding: const EdgeInsets.all(12),
@@ -196,18 +210,17 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   ],
 
                   const SizedBox(height: 8),
-                  Text('Phương thức', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text('Cổng thanh toán', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 4),
-                  DropdownButtonFormField<String>(
-                    // ignore: deprecated_member_use
-                    initialValue: _method,
-                    items: const [
-                      DropdownMenuItem(value: 'VNPAY', child: Text('VNPAY')),
-                      DropdownMenuItem(value: 'MOMO', child: Text('MoMo (mock)')),
-                      DropdownMenuItem(value: 'COD', child: Text('Thanh toán khi nhận phòng (mock)')),
-                    ],
-                    onChanged: (v) => setState(() => _method = v ?? 'VNPAY'),
+                  InputDecorator(
                     decoration: const InputDecoration(border: OutlineInputBorder()),
+                    child: Row(
+                      children: const [
+                        Icon(Icons.payment_outlined),
+                        SizedBox(width: 8),
+                        Text('VNPAY (mặc định)'),
+                      ],
+                    ),
                   ),
 
                   const SizedBox(height: 16),

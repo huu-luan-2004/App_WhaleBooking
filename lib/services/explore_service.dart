@@ -8,16 +8,16 @@ import '../models/room.dart';
 
 class ExploreService {
   static String get _baseUrl {
-    if (kIsWeb) return 'http://localhost:5000/api';
+    if (kIsWeb) return 'http://localhost:5000';
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
-        return 'http://10.0.2.2:5000/api';
+        return 'http://10.0.2.2:5000';
       case TargetPlatform.iOS:
       case TargetPlatform.macOS:
       case TargetPlatform.windows:
       case TargetPlatform.linux:
       case TargetPlatform.fuchsia:
-        return 'http://localhost:5000/api';
+        return 'http://localhost:5000';
     }
   }
 
@@ -51,10 +51,15 @@ class ExploreService {
       'pageSize': pageSize.toString(),
     };
     if (q != null && q.trim().isNotEmpty) params['q'] = q.trim();
-    final uri = Uri.parse('$_baseUrl/cosoluutru').replace(queryParameters: params);
+    
+  print('🔍 Fetching accommodations: $_baseUrl/api/cosoluutru with params: $params');
+  final uri = Uri.parse('$_baseUrl/api/cosoluutru').replace(queryParameters: params);
     // Gọi public: KHÁCH HÀNG thấy danh sách đã duyệt.
     // Không gửi Authorization để tránh backend tự động filter theo ownerId của user đăng nhập.
     final res = await http.get(uri, headers: { 'Accept': 'application/json' });
+    print('📡 Accommodations API response: ${res.statusCode}');
+    print('📄 Response body: ${res.body.length > 200 ? res.body.substring(0, 200) + "..." : res.body}');
+    
     final json = res.body.isNotEmpty ? jsonDecode(res.body) : null;
     if (res.statusCode == 200) {
       final List list = (json is Map && json['data'] is List) ? json['data'] : (json is List ? json : []);
@@ -87,8 +92,15 @@ class ExploreService {
       params['cosoluutru_id'] = accommodationId.toString();
     }
 
-    final uri = Uri.parse('$_baseUrl/rooms').replace(queryParameters: params);
+  print('🔍 Fetching rooms: $_baseUrl/api/rooms with params: $params');
+  final uri = Uri.parse('$_baseUrl/api/rooms').replace(queryParameters: params);
     final res = await http.get(uri, headers: { 'Accept': 'application/json' });
+    print('📡 Rooms API response: ${res.statusCode}');
+    if (res.statusCode != 200) {
+      print('❌ API Error: ${res.statusCode} - ${res.body}');
+    }
+    print('📄 Response body: ${res.body.length > 200 ? res.body.substring(0, 200) + "..." : res.body}');
+    
     final json = res.body.isNotEmpty ? jsonDecode(res.body) : null;
     if (res.statusCode == 200) {
       final List list = (json is Map && json['data'] is List) ? json['data'] : (json is List ? json : []);
@@ -103,6 +115,7 @@ class ExploreService {
                   price: r.price,
                   originalPrice: r.originalPrice,
                   hasPromotion: r.hasPromotion,
+                  accommodationId: r.accommodationId,
                 ))
             .toList();
       }
@@ -119,7 +132,7 @@ class ExploreService {
           'pageSize': pageSize.toString(),
           'accommodationId': acc.id.toString(),
         };
-        final altUri = Uri.parse('$_baseUrl/rooms').replace(queryParameters: altParams);
+  final altUri = Uri.parse('$_baseUrl/api/rooms').replace(queryParameters: altParams);
         final altRes = await http.get(altUri, headers: { 'Accept': 'application/json' });
         if (altRes.statusCode == 200) {
           final altJson = altRes.body.isNotEmpty ? jsonDecode(altRes.body) : null;
@@ -133,6 +146,7 @@ class ExploreService {
                 price: r.price,
                 originalPrice: r.originalPrice,
                 hasPromotion: r.hasPromotion,
+                accommodationId: acc.id, // Set the accommodation ID from the loop
               )));
           if (combined.length >= pageSize) break;
         }

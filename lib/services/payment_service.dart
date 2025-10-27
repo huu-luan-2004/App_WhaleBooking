@@ -45,34 +45,43 @@ class PaymentService {
     return null;
   }
 
-  Future<(bool ok, PaymentInitData? data, String? message)> initPayment({
+  // Legacy initPayment removed per new API design
+
+  Future<(bool ok, PaymentInitData? data, String? message)> initFullPayment({
     required int bookingId,
-    String method = 'VNPAY',
-    required String loaiGiaoDich, // 'Thanh toán cọc' | 'Thanh toán'
-    num amount = 0,
-    bool isCoc = false,
   }) async {
+    return _postSimpleInit('/payments/init-full', bookingId);
+  }
+
+  Future<(bool ok, PaymentInitData? data, String? message)> initDeposit30({
+    required int bookingId,
+  }) async {
+    return _postSimpleInit('/payments/init-deposit-30', bookingId);
+  }
+
+  Future<(bool ok, PaymentInitData? data, String? message)> initSupplement70({
+    required int bookingId,
+  }) async {
+    return _postSimpleInit('/payments/init-supplement-70', bookingId);
+  }
+
+  Future<(bool ok, PaymentInitData? data, String? message)> _postSimpleInit(
+    String path,
+    int bookingId,
+  ) async {
     try {
       final token = await TokenStorage.getToken();
       if (token == null) return (false, null, 'Thiếu phiên đăng nhập');
-
-      final body = {
-        'idDatPhong': bookingId,
-        'soTien': amount,
-        'phuongThuc': method,
-        'loaiGiaoDich': loaiGiaoDich,
-        // Explicitly send isCoc to ensure backend computes 30% deposit
-        'isCoc': isCoc,
-      };
       final res = await http.post(
-        Uri.parse('$_baseUrl/payments/init'),
+        Uri.parse('$_baseUrl$path'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
         },
-        body: jsonEncode(body),
+        body: jsonEncode({'idDatPhong': bookingId}),
       );
+      // No fallback to legacy APIs; server must expose the new endpoints
       final json = res.body.isNotEmpty ? jsonDecode(res.body) : null;
       if (res.statusCode == 200 && json is Map && (json['success'] == true || json['data'] != null)) {
         final d = (json['data'] is Map) ? json['data'] : json;
@@ -84,7 +93,9 @@ class PaymentService {
           return (true, PaymentInitData(transactionId: tx, orderCode: ord, redirectUrl: redirect, fallbackUrl: fallback), null);
         }
       }
-      final msg = (json is Map && json['message'] != null) ? json['message'].toString() : 'Khởi tạo thanh toán thất bại (${res.statusCode})';
+      final msg = (json is Map && json['message'] != null)
+          ? json['message'].toString()
+          : 'Khởi tạo thanh toán thất bại (${res.statusCode})';
       return (false, null, msg);
     } catch (e) {
       return (false, null, e.toString());

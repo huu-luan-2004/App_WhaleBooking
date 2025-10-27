@@ -6,6 +6,7 @@ class RoomItem {
   final num? price;
   final num? originalPrice;
   final bool hasPromotion;
+  final int? accommodationId; // ID cơ sở lưu trú
 
   const RoomItem({
     required this.id,
@@ -15,6 +16,7 @@ class RoomItem {
     this.price,
     this.originalPrice,
     this.hasPromotion = false,
+    this.accommodationId,
   });
 
   factory RoomItem.fromJson(Map<String, dynamic> json) {
@@ -47,6 +49,7 @@ class RoomItem {
     final price = pickNum(['Gia', 'gia', 'GiaPhong', 'giaPhong']);
     final original = pickNum(['GiaGoc', 'giaGoc']);
     final hasPromo = (json['CoKhuyenMai'] ?? json['coKhuyenMai'] ?? false) == true;
+    final accId = pick<int>(['IdCoSo', 'idCoSo', 'CoSoId', 'coSoId', 'accommodationId', 'IdCoSoLuuTru']);
 
     return RoomItem(
       id: id,
@@ -56,6 +59,7 @@ class RoomItem {
       price: price,
       originalPrice: original,
       hasPromotion: hasPromo,
+      accommodationId: accId,
     );
   }
 }

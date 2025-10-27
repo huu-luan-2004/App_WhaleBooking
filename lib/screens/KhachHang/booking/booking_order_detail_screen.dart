@@ -20,6 +20,7 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
   Map<String, dynamic>? _booking;
   List<Map<String, dynamic>> _payments = [];
   bool _loading = true;
+  double? _depositRate; // e.g. 0.3 for 30%
 
   @override
   void initState() {
@@ -31,15 +32,27 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
     setState(() => _loading = true);
     final b = await _bookingSvc.getBookingById(widget.bookingId) ?? widget.initialItem;
     final p = await _paymentSvc.getBookingPayments(widget.bookingId);
+    final r = await _paymentSvc.getDepositRate();
     if (!mounted) return;
     setState(() {
       _booking = b?.cast<String, dynamic>();
       _payments = p;
       _loading = false;
+      _depositRate = r ?? _depositRate; // keep previous if null
     });
   }
 
   // Removed helper methods to simplify; status is derived inline in build()
+
+  num? _parseMoney(dynamic raw) {
+    if (raw is num) return raw;
+    if (raw is String) {
+      final digitsOnly = raw.replaceAll(RegExp(r'[^0-9]'), '');
+      if (digitsOnly.isEmpty) return null;
+      return num.tryParse(digitsOnly);
+    }
+    return null;
+  }
 
   String _fmtCurrency(num v) {
     final s = v.toStringAsFixed(0);
@@ -55,9 +68,7 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
   num get _totalPrice {
     final b = _booking;
     final t = b?['TongTien'] ?? b?['tongTien'] ?? b?['totalPrice'] ?? b?['GiaTong'] ?? b?['giaTong'];
-    if (t is num) return t;
-    if (t is String) return num.tryParse(t) ?? 0;
-    return 0;
+    return _parseMoney(t) ?? 0;
   }
 
   num get _paidAmount {
@@ -66,12 +77,17 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
       final status = (p['TrangThai'] ?? p['trangThai'] ?? p['status'] ?? '').toString().toLowerCase();
       if (status.contains('thành') || status.contains('success') || status.contains('ok')) {
         final a = p['SoTien'] ?? p['soTien'] ?? p['amount'];
-        if (a is num) sum += a;
-        if (a is String) sum += num.tryParse(a) ?? 0;
+        final val = _parseMoney(a);
+        if (val != null) sum += val;
       }
     }
     return sum;
   }
+
+  // Try to read already-paid and remaining from booking payload directly (avoids 401 on payments list)
+  // Paid amount displayed is derived from transactions list below
+
+  // No longer needed for payment calculation; kept totals just for display
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +237,7 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
                           final range = (checkIn != null && checkOut != null)
                               ? DateTimeRange(start: checkIn, end: checkOut)
                               : DateTimeRange(start: DateTime.now(), end: DateTime.now().add(const Duration(days: 1)));
+                          // Bổ sung để đủ 100%: dùng API init-full
                           Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => PaymentScreen(
@@ -262,7 +279,7 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
                             ),
                           );
                         },
-                        child: const Text('Thanh toán ngay'),
+                        child: const Text('Thanh toán ngay (cọc 30% hoặc 100%)'),
                       ),
                     ),
                   ]

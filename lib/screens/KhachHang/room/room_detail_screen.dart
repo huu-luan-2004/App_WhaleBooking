@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../models/room.dart';
 import '../booking/booking_detail_screen.dart';
+import '../../../widgets/room_location_widget.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 
 class RoomDetailScreen extends StatelessWidget {
@@ -127,6 +128,15 @@ class RoomDetailScreen extends StatelessWidget {
                       _AmenityChip(icon: Icons.local_parking, label: 'Bãi đỗ'),
                     ],
                   ),
+                  const SizedBox(height: 24),
+                  // Vị trí phòng - sử dụng API thực
+                  Text('Vị trí', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 12),
+                  RoomLocationWidget(
+                    roomId: room.id,
+                    mapHeight: 200,
+                  ),
+                  const SizedBox(height: 16),
                 ],
               ),
             ),
