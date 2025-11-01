@@ -7,6 +7,8 @@ class RoomItem {
   final num? originalPrice;
   final bool hasPromotion;
   final int? accommodationId; // ID cơ sở lưu trú
+  final String? promotionName; // Tên KM từ ChiTietKhuyenMai
+  final String? promotionDescription; // Mô tả KM từ ChiTietKhuyenMai
 
   const RoomItem({
     required this.id,
@@ -17,6 +19,8 @@ class RoomItem {
     this.originalPrice,
     this.hasPromotion = false,
     this.accommodationId,
+    this.promotionName,
+    this.promotionDescription,
   });
 
   factory RoomItem.fromJson(Map<String, dynamic> json) {
@@ -50,6 +54,29 @@ class RoomItem {
     final original = pickNum(['GiaGoc', 'giaGoc']);
     final hasPromo = (json['CoKhuyenMai'] ?? json['coKhuyenMai'] ?? false) == true;
     final accId = pick<int>(['IdCoSo', 'idCoSo', 'CoSoId', 'coSoId', 'accommodationId', 'IdCoSoLuuTru']);
+    // Extract promotion detail (if present)
+    final promoRaw = json['ChiTietKhuyenMai'] ?? json['chiTietKhuyenMai'];
+    String? promoName;
+    String? promoDesc;
+    if (promoRaw is Map) {
+      final m = promoRaw.cast<String, dynamic>();
+      final nameKeys = ['Ten', 'ten', 'Name', 'name', 'TenKhuyenMai', 'tenKhuyenMai'];
+      for (final k in nameKeys) {
+        final v = m[k];
+        if (v != null) {
+          promoName = v.toString();
+          break;
+        }
+      }
+      final descKeys = ['MoTa', 'moTa', 'Description', 'description'];
+      for (final k in descKeys) {
+        final v = m[k];
+        if (v != null) {
+          promoDesc = v.toString();
+          break;
+        }
+      }
+    }
 
     return RoomItem(
       id: id,
@@ -60,6 +87,8 @@ class RoomItem {
       originalPrice: original,
       hasPromotion: hasPromo,
       accommodationId: accId,
+      promotionName: promoName,
+      promotionDescription: promoDesc,
     );
   }
 }

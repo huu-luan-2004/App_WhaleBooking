@@ -34,6 +34,11 @@ class _RoomLocationWidgetState extends State<RoomLocationWidget> {
     _loadRoomInfo();
   }
 
+  void _recenterToHotel() {
+    if (_room == null) return;
+    _mapController.move(LatLng(_room!.viDo, _room!.kinhDo), 15.0);
+  }
+
   Future<void> _loadRoomInfo() async {
     print('🏨 Loading room info for ID: ${widget.roomId}');
     setState(() {
@@ -254,7 +259,8 @@ class _RoomLocationWidgetState extends State<RoomLocationWidget> {
                 Positioned(
                   top: 10,
                   right: 10,
-                  child: Column(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       FloatingActionButton.small(
                         heroTag: "room_zoom_in_${widget.roomId}",
@@ -264,7 +270,7 @@ class _RoomLocationWidgetState extends State<RoomLocationWidget> {
                         },
                         child: const Icon(Icons.add),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(width: 8),
                       FloatingActionButton.small(
                         heroTag: "room_zoom_out_${widget.roomId}",
                         onPressed: () {
@@ -273,7 +279,15 @@ class _RoomLocationWidgetState extends State<RoomLocationWidget> {
                         },
                         child: const Icon(Icons.remove),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(width: 8),
+                      // Recenter to hotel location
+                      FloatingActionButton.small(
+                        heroTag: "room_recenter_${widget.roomId}",
+                        onPressed: _recenterToHotel,
+                        tooltip: 'Quay về địa chỉ khách sạn',
+                        child: const Icon(Icons.my_location),
+                      ),
+                      const SizedBox(width: 8),
                       // Directions button - open Google Maps for navigation
                       FloatingActionButton.small(
                         heroTag: "room_directions_${widget.roomId}",

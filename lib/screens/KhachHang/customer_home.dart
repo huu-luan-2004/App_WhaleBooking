@@ -23,6 +23,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     if (widget.initialIndex != null) {
       _index = widget.initialIndex!.clamp(0, 2);
     }
+    // Ensure latest avatar (photoURL) is loaded after user updates profile
+    Future.microtask(_refreshUserProfile);
+  }
+
+  Future<void> _refreshUserProfile() async {
+    try {
+      await FirebaseAuth.instance.currentUser?.reload();
+      if (mounted) setState(() {});
+    } catch (_) {
+      // ignore refresh errors silently
+    }
   }
 
   String get _title => switch (_index) {
@@ -55,6 +66,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       appBar: AppBar(
         automaticallyImplyLeading: false, // Hide back arrow on top-level customer tabs
         titleSpacing: _index == 0 ? 0 : null,
+        leadingWidth: 56,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Image.asset('assets/branding/whale_logo.png', height: 28, fit: BoxFit.contain),
+        ),
         title: _index == 0
             ? _SearchInAppBar(onSearch: (q) => _exploreKey.currentState?.performSearch(q))
             : Text(_title),
@@ -117,7 +133,6 @@ class _SearchInAppBarState extends State<_SearchInAppBar> {
   final _controller = TextEditingController();
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: SizedBox(
@@ -128,10 +143,10 @@ class _SearchInAppBarState extends State<_SearchInAppBar> {
           onSubmitted: widget.onSearch,
           decoration: InputDecoration(
             hintText: 'Tìm khách sạn, phòng...',
-            prefixIcon: const Icon(Icons.search),
+            prefixIcon: const Icon(Icons.search, color: Colors.white70),
             suffixIcon: _controller.text.isNotEmpty
                 ? IconButton(
-                    icon: const Icon(Icons.clear),
+                    icon: const Icon(Icons.clear, color: Colors.white70),
                     onPressed: () {
                       _controller.clear();
                       widget.onSearch('');
@@ -140,7 +155,8 @@ class _SearchInAppBarState extends State<_SearchInAppBar> {
                   )
                 : null,
             filled: true,
-            fillColor: theme.colorScheme.surfaceContainerHighest,
+            fillColor: Colors.white.withOpacity(0.06),
+            hintStyle: const TextStyle(color: Colors.white70),
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
           ),
@@ -156,26 +172,44 @@ class _TopAvatarButton extends StatelessWidget {
   const _TopAvatarButton({this.onTap});
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    final photo = user?.photoURL;
-    String initials = '';
-    final name = user?.displayName?.trim();
-    if (name != null && name.isNotEmpty) {
-      final parts = name.split(RegExp(r"\s+"));
-      initials = parts.take(2).map((e) => e.isNotEmpty ? e[0].toUpperCase() : '').join();
-    } else if (user?.email != null && user!.email!.isNotEmpty) {
-      initials = user.email![0].toUpperCase();
-    }
-    if (initials.isEmpty) initials = 'L';
+    // Lắng nghe thay đổi từ FirebaseAuth (bao gồm updatePhotoURL) để tự động cập nhật UI
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.userChanges(),
+      builder: (context, snapshot) {
+        final user = snapshot.data ?? FirebaseAuth.instance.currentUser;
+        final photo = user?.photoURL;
+        String initials = '';
+        final name = user?.displayName?.trim();
+        if (name != null && name.isNotEmpty) {
+          final parts = name.split(RegExp(r"\s+"));
+          initials = parts.take(2).map((e) => e.isNotEmpty ? e[0].toUpperCase() : '').join();
+        } else if (user?.email != null && user!.email!.isNotEmpty) {
+          initials = user.email![0].toUpperCase();
+        }
+        if (initials.isEmpty) initials = 'L';
 
-    return InkWell(
-      customBorder: const CircleBorder(),
-      onTap: onTap,
-      child: CircleAvatar(
-        radius: 18,
-        backgroundImage: (photo != null && photo.isNotEmpty) ? NetworkImage(photo) : null,
-        child: (photo == null || photo.isEmpty) ? Text(initials, style: const TextStyle(fontWeight: FontWeight.w600)) : null,
-      ),
+        return InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: CircleAvatar(
+            key: ValueKey(photo ?? ''),
+            radius: 18,
+            backgroundColor: (photo == null || photo.isEmpty)
+                ? Theme.of(context).colorScheme.primary
+                : null,
+            backgroundImage: (photo != null && photo.isNotEmpty) ? NetworkImage(photo) : null,
+            child: (photo == null || photo.isEmpty)
+                ? Text(
+                    initials,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onPrimary,
+                    ),
+                  )
+                : null,
+          ),
+        );
+      },
     );
   }
 }

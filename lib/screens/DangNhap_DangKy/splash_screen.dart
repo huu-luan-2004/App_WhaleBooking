@@ -66,7 +66,7 @@ class _SplashScreenState extends State<SplashScreen> {
   // Gọi trực tiếp API /auth/login bằng idToken để làm mới JWT
   Future<(bool ok, String? role)> _silentApiLogin(String idToken) async {
     try {
-      final res = await AuthService().loginWithIdToken(idToken);
+      final res = await AuthService().refreshBackendToken();
       return (res.$1, res.$2);
     } catch (_) {
       return (false, null);

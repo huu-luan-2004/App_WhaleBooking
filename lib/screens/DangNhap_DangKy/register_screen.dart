@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dart:ui' as ui;
 
 import 'package:hotel_booking_app/services/auth_service.dart';
 
@@ -128,74 +129,210 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final brandGold = const Color(0xFFD4AF37);
+    final brandNavy = const Color(0xFF0F1A27);
     return Scaffold(
-      appBar: AppBar(title: const Text('Đăng ký')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            TextField(
-              controller: _emailCtrl,
-              focusNode: _emailFocus,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Email'),
-              onSubmitted: (_) => _pwFocus.requestFocus(),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _pwCtrl,
-              focusNode: _pwFocus,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(
-                labelText: 'Mật khẩu',
-                suffixIcon: IconButton(
-                  onPressed: () => setState(() => _pwVisible = !_pwVisible),
-                  icon: Icon(_pwVisible ? Icons.visibility_off : Icons.visibility),
+      body: SafeArea(
+        child: Container(
+          color: brandNavy,
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Logo & Tagline
+                    Column(
+                      children: [
+                        Image.asset(
+                          'assets/branding/whale_logo.png',
+                          height: 160,
+                          fit: BoxFit.contain,
+                          errorBuilder: (c, e, s) => Icon(Icons.bubble_chart, size: 100, color: brandGold.withOpacity(0.9)),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Đặt phòng thông minh • Trải nghiệm sang trọng',
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelLarge
+                              ?.copyWith(color: Colors.white70, fontWeight: FontWeight.w500),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                          child: Column(
+                            children: [
+                              TextField(
+                                controller: _emailCtrl,
+                                focusNode: _emailFocus,
+                                textInputAction: TextInputAction.next,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  labelText: 'Email',
+                                  labelStyle: const TextStyle(color: Colors.white70),
+                                  filled: false,
+                                  fillColor: Colors.transparent,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(color: Colors.transparent),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(color: Colors.transparent),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: brandGold, width: 1.5),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                ),
+                                onSubmitted: (_) => _pwFocus.requestFocus(),
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _pwCtrl,
+                                focusNode: _pwFocus,
+                                textInputAction: TextInputAction.next,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  labelText: 'Mật khẩu',
+                                  labelStyle: const TextStyle(color: Colors.white70),
+                                  filled: false,
+                                  fillColor: Colors.transparent,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(color: Colors.transparent),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(color: Colors.transparent),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: brandGold, width: 1.5),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                  suffixIcon: IconButton(
+                                    onPressed: () => setState(() => _pwVisible = !_pwVisible),
+                                    icon: Icon(_pwVisible ? Icons.visibility_off : Icons.visibility, color: Colors.white70),
+                                  ),
+                                ),
+                                obscureText: !_pwVisible,
+                                onSubmitted: (_) => _nameFocus.requestFocus(),
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _nameCtrl,
+                                focusNode: _nameFocus,
+                                textInputAction: TextInputAction.next,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  labelText: 'Họ tên',
+                                  labelStyle: const TextStyle(color: Colors.white70),
+                                  filled: false,
+                                  fillColor: Colors.transparent,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(color: Colors.transparent),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(color: Colors.transparent),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: brandGold, width: 1.5),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                ),
+                                onSubmitted: (_) => _phoneFocus.requestFocus(),
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _phoneCtrl,
+                                focusNode: _phoneFocus,
+                                textInputAction: TextInputAction.done,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  labelText: 'Số điện thoại',
+                                  labelStyle: const TextStyle(color: Colors.white70),
+                                  filled: false,
+                                  fillColor: Colors.transparent,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(color: Colors.transparent),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(color: Colors.transparent),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: brandGold, width: 1.5),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                ),
+                                keyboardType: TextInputType.phone,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
+                                ],
+                                onSubmitted: (_) => _register(),
+                              ),
+                              const SizedBox(height: 16),
+                              if (_error != null)
+                                Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.red.withOpacity(.12),
+                                    border: Border.all(color: Colors.red.withOpacity(.35)),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(_error!, style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600)),
+                                ),
+                              ElevatedButton(
+                                onPressed: _loading ? null : _register,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: brandGold,
+                                  foregroundColor: brandNavy,
+                                  shape: const StadiumBorder(),
+                                  minimumSize: const Size.fromHeight(48),
+                                  elevation: 2,
+                                ),
+                                child: _loading
+                                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                    : const Text('Đăng ký', style: TextStyle(fontWeight: FontWeight.w700)),
+                              ),
+                              TextButton(
+                                onPressed: _loading ? null : () => Navigator.of(context).pushReplacementNamed('/login'),
+                                child: const Text('Đã có tài khoản? Đăng nhập', style: TextStyle(color: Colors.white)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              obscureText: !_pwVisible,
-              onSubmitted: (_) => _nameFocus.requestFocus(),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _nameCtrl,
-              focusNode: _nameFocus,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Họ tên'),
-              onSubmitted: (_) => _phoneFocus.requestFocus(),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _phoneCtrl,
-              focusNode: _phoneFocus,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(labelText: 'Số điện thoại'),
-              keyboardType: TextInputType.phone,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
-              ],
-              onSubmitted: (_) => _register(),
-            ),
-            const SizedBox(height: 16),
-            if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            const SizedBox(height: 8),
-            ElevatedButton(
-              onPressed: _loading ? null : _register,
-              child: _loading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Đăng ký'),
-            ),
-            TextButton(
-              onPressed:
-                  _loading ? null : () => Navigator.of(context).pushReplacementNamed('/login'),
-              child: const Text('Đã có tài khoản? Đăng nhập'),
-            )
-          ],
+          ),
         ),
       ),
     );

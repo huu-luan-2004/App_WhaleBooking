@@ -135,14 +135,35 @@ class _RoomCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(item.name, style: theme.textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(item.name, style: theme.textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                      if (item.hasPromotion)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Tooltip(
+                            message: item.promotionDescription ?? item.promotionName ?? 'Khuyến mãi',
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text('Khuyến mãi', style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSecondaryContainer)),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 4),
                   if (item.description != null && item.description!.isNotEmpty)
                     Text(item.description!, style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      if (item.originalPrice != null && item.price != null && item.originalPrice! > item.price!)
+                      if (item.hasPromotion && item.originalPrice != null)
                         Text(
                           _fmtCurrency(item.originalPrice!),
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -150,13 +171,14 @@ class _RoomCard extends StatelessWidget {
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
-                      if (item.originalPrice != null && item.price != null && item.originalPrice! > item.price!)
-                        const SizedBox(width: 8),
+                      if (item.hasPromotion && item.originalPrice != null) const SizedBox(width: 8),
                       if (item.price != null)
                         Text(
                           _fmtCurrency(item.price!),
                           style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w700),
-                        ),
+                        )
+                      else
+                        Text('Liên hệ', style: theme.textTheme.titleSmall),
                     ],
                   )
                 ],

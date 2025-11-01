@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:google_sign_in/google_sign_in.dart';
 
 import 'session_manager.dart';
 import 'token_storage.dart';
@@ -129,6 +130,92 @@ class AuthService {
     await SessionManager.clear();
   }
 
+  // Đăng nhập bằng Google -> lấy Firebase idToken -> gọi API để đổi JWT backend
+  Future<(bool ok, String? role, String? message)> loginWithGoogle() async {
+    try {
+      UserCredential cred;
+      if (kIsWeb) {
+        final provider = GoogleAuthProvider();
+        provider.setCustomParameters({'prompt': 'select_account'});
+        cred = await FirebaseAuth.instance.signInWithPopup(provider);
+      } else {
+        final googleUser = await GoogleSignIn().signIn();
+        if (googleUser == null) return (false, null, 'Đã hủy đăng nhập Google');
+        final googleAuth = await googleUser.authentication;
+        final credential = GoogleAuthProvider.credential(
+          accessToken: googleAuth.accessToken,
+          idToken: googleAuth.idToken,
+        );
+        cred = await FirebaseAuth.instance.signInWithCredential(credential);
+      }
+
+      final user = cred.user ?? FirebaseAuth.instance.currentUser;
+      if (user == null) return (false, null, 'Không lấy được người dùng Firebase');
+      final idToken = await user.getIdToken(true) ?? '';
+
+      // Theo contract FE, ưu tiên POST /auth/google (alias của /auth/login)
+      final res = await http.post(
+        Uri.parse('$_baseUrl/auth/google'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'idToken': idToken}),
+      );
+
+      final data = res.body.isNotEmpty ? jsonDecode(res.body) : null;
+      if (res.statusCode == 200 && data is Map && (data['success'] == true || data['Success'] == true)) {
+        final d = (data['data'] as Map).cast<String, dynamic>();
+        final token = (d['accessToken'] ?? d['token']) as String?;
+        final role = _firstRole(d['roles']);
+        final userMap = (d['user'] as Map).cast<String, dynamic>();
+        final userId = (userMap['Id'] ?? userMap['id']) as int?;
+        if (token != null && token.isNotEmpty) {
+          await TokenStorage.saveToken(token);
+          await SessionManager.saveSession(token: token, role: role, userId: userId);
+          return (true, role, null);
+        }
+        return (false, null, 'Thiếu token trả về từ backend');
+      }
+
+      final message = (data is Map && data['message'] != null) ? data['message'].toString() : 'Đăng nhập Google thất bại';
+      return (false, null, message);
+    } on FirebaseAuthException catch (e) {
+      return (false, null, e.message ?? 'Lỗi đăng nhập Google');
+    } catch (e) {
+      return (false, null, e.toString());
+    }
+  }
+
+  // Làm mới JWT backend thông qua Firebase ID Token mới
+  Future<(bool ok, String? role, String? message)> refreshBackendToken() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return (false, null, 'Chưa đăng nhập Firebase');
+      final idToken = await user.getIdToken(true) ?? '';
+      final res = await http.post(
+        Uri.parse('$_baseUrl/auth/refresh-token'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'idToken': idToken}),
+      );
+      final data = res.body.isNotEmpty ? jsonDecode(res.body) : null;
+      if (res.statusCode == 200 && data is Map && (data['success'] == true || data['Success'] == true)) {
+        final d = (data['data'] as Map).cast<String, dynamic>();
+        final token = (d['accessToken'] ?? d['token']) as String?;
+        final role = _firstRole(d['roles']);
+        final userMap = (d['user'] as Map).cast<String, dynamic>();
+        final userId = (userMap['Id'] ?? userMap['id']) as int?;
+        if (token != null && token.isNotEmpty) {
+          await TokenStorage.saveToken(token);
+          await SessionManager.saveSession(token: token, role: role, userId: userId);
+          return (true, role, null);
+        }
+        return (false, null, 'Thiếu token trả về từ backend');
+      }
+      final message = (data is Map && data['message'] != null) ? data['message'].toString() : 'Làm mới token thất bại';
+      return (false, null, message);
+    } catch (e) {
+      return (false, null, e.toString());
+    }
+  }
+
   // Đăng nhập API bằng Firebase idToken để làm mới JWT khi app mở lại
   Future<(bool ok, String? role, String? message)> loginWithIdToken(String idToken) async {
     try {
@@ -188,7 +275,28 @@ class AuthService {
         final Map<String, dynamic> json = body is Map<String, dynamic>
             ? (body['data'] is Map<String, dynamic> ? body['data'] : body)
             : <String, dynamic>{};
-        final profile = UserProfile.fromJson(json);
+        final raw = UserProfile.fromJson(json);
+        // Bảo đảm avatarUrl là URL tuyệt đối để dùng trực tiếp trên FE
+        final abs = _toAbsoluteUrl(raw.avatarUrl);
+        final profile = UserProfile(
+          id: raw.id,
+          name: raw.name,
+          email: raw.email,
+          phone: raw.phone,
+          avatarUrl: abs.isNotEmpty ? abs : raw.avatarUrl,
+        );
+
+        // Đồng bộ vào FirebaseAuth.photoURL nếu khác để AppBar dùng được
+        try {
+          final user = FirebaseAuth.instance.currentUser;
+          if (user != null && (profile.avatarUrl != null && profile.avatarUrl!.isNotEmpty)) {
+            if (user.photoURL != profile.avatarUrl) {
+              await user.updatePhotoURL(profile.avatarUrl);
+              await user.reload();
+            }
+          }
+        } catch (_) {}
+
         return (true, profile, null);
       }
 
@@ -273,6 +381,16 @@ class AuthService {
           }
         }
         final avatarUrl = _toAbsoluteUrl(avatarRaw);
+        // Đồng bộ photoURL vào FirebaseAuth để AppBar đọc được và hiển thị ngay
+        try {
+          final user = FirebaseAuth.instance.currentUser;
+          if (user != null) {
+            await user.updatePhotoURL(avatarUrl);
+            await user.reload();
+          }
+        } catch (_) {
+          // ignore sync error; UI vẫn có thể tải từ backend
+        }
         final message = json is Map<String, dynamic> ? (json['message']?.toString() ?? 'Cập nhật ảnh đại diện thành công') : 'Cập nhật ảnh đại diện thành công';
         return success ? (true, avatarUrl, message) : (false, avatarUrl, message);
       }
@@ -298,6 +416,14 @@ class AuthService {
       );
       final json = res.body.isNotEmpty ? jsonDecode(res.body) : null;
       if (res.statusCode >= 200 && res.statusCode < 300) {
+        // Clear photo on FirebaseAuth as well so AppBar immediate reflects change
+        try {
+          final user = FirebaseAuth.instance.currentUser;
+          if (user != null) {
+            await user.updatePhotoURL(null);
+            await user.reload();
+          }
+        } catch (_) {}
         final message = json is Map<String, dynamic> ? (json['message']?.toString() ?? 'Xóa ảnh thành công') : 'Xóa ảnh thành công';
         return (true, message);
       }

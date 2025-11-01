@@ -106,18 +106,20 @@ class ExploreService {
       final List list = (json is Map && json['data'] is List) ? json['data'] : (json is List ? json : []);
       if (list.isNotEmpty) {
         final items = list.map((e) => RoomItem.fromJson((e as Map).cast<String, dynamic>())).toList();
-        return items
-            .map((r) => RoomItem(
-                  id: r.id,
-                  name: r.name,
-                  description: r.description,
-                  imageUrl: _resolveAbsolute(r.imageUrl),
-                  price: r.price,
-                  originalPrice: r.originalPrice,
-                  hasPromotion: r.hasPromotion,
-                  accommodationId: r.accommodationId,
-                ))
-            .toList();
+    return items
+      .map((r) => RoomItem(
+          id: r.id,
+          name: r.name,
+          description: r.description,
+          imageUrl: _resolveAbsolute(r.imageUrl),
+          price: r.price,
+          originalPrice: r.originalPrice,
+          hasPromotion: r.hasPromotion,
+          accommodationId: r.accommodationId,
+          promotionName: r.promotionName,
+          promotionDescription: r.promotionDescription,
+        ))
+      .toList();
       }
     }
 
@@ -147,6 +149,8 @@ class ExploreService {
                 originalPrice: r.originalPrice,
                 hasPromotion: r.hasPromotion,
                 accommodationId: acc.id, // Set the accommodation ID from the loop
+                promotionName: r.promotionName,
+                promotionDescription: r.promotionDescription,
               )));
           if (combined.length >= pageSize) break;
         }

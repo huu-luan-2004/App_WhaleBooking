@@ -269,7 +269,8 @@ class _OpenStreetMapWidgetState extends State<OpenStreetMapWidget> {
               Positioned(
                 top: 10,
                 right: 10,
-                child: Column(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     FloatingActionButton.small(
                       heroTag: "zoom_in_${widget.accommodationId ?? 'all'}_${widget.hashCode}",
@@ -279,7 +280,7 @@ class _OpenStreetMapWidgetState extends State<OpenStreetMapWidget> {
                       },
                       child: const Icon(Icons.add),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(width: 8),
                     FloatingActionButton.small(
                       heroTag: "zoom_out_${widget.accommodationId ?? 'all'}_${widget.hashCode}",
                       onPressed: () {
