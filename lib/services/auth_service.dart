@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:hotel_booking_app/config/api_config.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'session_manager.dart';
@@ -12,26 +13,10 @@ import 'token_storage.dart';
 import '../models/user_profile.dart';
 
 class AuthService {
-  static String get _baseUrl {
-    if (kIsWeb) return 'http://localhost:5000/api';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        // Android emulator uses 10.0.2.2 to access host machine localhost
-        return 'http://10.0.2.2:5000/api';
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-      case TargetPlatform.linux:
-      case TargetPlatform.fuchsia:
-        return 'http://localhost:5000/api';
-    }
-  }
+  static String get _baseUrl => ApiConfig.apiBase;
 
   // Base host without trailing /api, useful to build absolute asset URLs (e.g., avatar files)
-  static String get _baseHost {
-    final url = _baseUrl;
-    return url.endsWith('/api') ? url.substring(0, url.length - 4) : url;
-  }
+  static String get _baseHost => ApiConfig.baseOrigin;
 
   static String _toAbsoluteUrl(String? pathOrUrl) {
     if (pathOrUrl == null || pathOrUrl.isEmpty) return '';
@@ -45,42 +30,57 @@ class AuthService {
     try {
       if (roles is List && roles.isNotEmpty) {
         final first = roles.first;
-        if (first is String) return first;
+        if (first is String) return normalizeRole(first);
         if (first is Map) {
           final v = first['Ten'] ?? first['ten'] ?? first['name'] ?? first['role'] ?? first['Role'];
-          if (v != null) return v.toString();
+          if (v != null) return normalizeRole(v.toString());
         }
       }
+      if (roles is String) return normalizeRole(roles);
     } catch (_) {}
+    return 'KhachHang';
+  }
+
+  // Normalize role strings from various API formats to canonical values used by routing
+  String normalizeRole(String? role) {
+    final r = (role ?? '').trim();
+    final lower = r.toLowerCase();
+    if (lower.isEmpty) return 'KhachHang';
+    // Admin variants
+    if (lower == 'admin' || r == 'ADMIN' || r == 'Quản trị viên' || r == 'Quan tri vien' || lower == 'role_admin') {
+      return 'Admin';
+    }
+    // Owner variants
+    if (lower == 'chucoso' || r == 'Chủ cơ sở' || lower == 'owner' || lower == 'role_owner') {
+      return 'ChuCoSo';
+    }
+    // Customer variants
+    if (lower == 'khachhang' || r == 'Khách hàng' || lower == 'customer' || lower == 'role_customer') {
+      return 'KhachHang';
+    }
     return 'KhachHang';
   }
 
   Future<(bool ok, String? role, String? message)> loginWithEmail(String email, String password) async {
     try {
-      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: password);
-      final idToken = await cred.user!.getIdToken();
-
       final res = await http.post(
-        Uri.parse('$_baseUrl/auth/login'),
+        Uri.parse('$_baseUrl/database-auth/login'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'idToken': idToken}),
+        body: jsonEncode({'email': email, 'password': password}),
       );
 
-      final data = jsonDecode(res.body) as Map<String, dynamic>;
-      if (res.statusCode == 200 && data['success'] == true) {
+      final data = res.body.isNotEmpty ? jsonDecode(res.body) : null;
+      if (res.statusCode == 200 && data is Map && data['success'] == true) {
         final d = data['data'] as Map<String, dynamic>;
-        final token = (d['accessToken'] ?? d['token']) as String;
-        final role = _firstRole(d['roles']);
-        final user = d['user'] as Map<String, dynamic>;
-    final userId = (user['Id'] ?? user['id']) as int?;
-    await TokenStorage.saveToken(token);
-    await SessionManager.saveSession(token: token, role: role, userId: userId);
+        final token = (d['accessToken'] ?? d['token'])?.toString();
+        final role = normalizeRole(d['vaiTro']?.toString());
+        final user = d['user'] as Map<String, dynamic>?;
+        final userId = user != null ? ((user['Id'] ?? user['id']) as int?) : null;
+        if (token != null) await TokenStorage.saveToken(token);
+        await SessionManager.saveSession(token: token ?? '', role: role, userId: userId);
         return (true, role, null);
-      } else {
-        return (false, null, data['message']?.toString() ?? 'Đăng nhập thất bại');
       }
-    } on FirebaseAuthException catch (e) {
-      return (false, null, e.message ?? 'Lỗi đăng nhập');
+      return (false, null, data is Map ? (data['message']?.toString() ?? 'Đăng nhập thất bại') : 'Đăng nhập thất bại');
     } catch (e) {
       return (false, null, e.toString());
     }
@@ -130,7 +130,7 @@ class AuthService {
     await SessionManager.clear();
   }
 
-  // Đăng nhập bằng Google -> lấy Firebase idToken -> gọi API để đổi JWT backend
+  // Đăng nhập bằng Google -> lấy Firebase idToken/accessToken -> gọi API /api/google-auth/login để đổi JWT backend
   Future<(bool ok, String? role, String? message)> loginWithGoogle() async {
     try {
       UserCredential cred;
@@ -152,12 +152,22 @@ class AuthService {
       final user = cred.user ?? FirebaseAuth.instance.currentUser;
       if (user == null) return (false, null, 'Không lấy được người dùng Firebase');
       final idToken = await user.getIdToken(true) ?? '';
+      String? accessToken;
+      // Trường hợp mobile: lấy accessToken từ GoogleSignIn nếu có
+      if (!kIsWeb) {
+        final google = await GoogleSignIn().signInSilently();
+        final auth = await google?.authentication;
+        accessToken = auth?.accessToken;
+      }
 
-      // Theo contract FE, ưu tiên POST /auth/google (alias của /auth/login)
+      // Gọi API mới: POST /api/google-auth/login
       final res = await http.post(
-        Uri.parse('$_baseUrl/auth/google'),
+        Uri.parse('$_baseUrl/google-auth/login'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'idToken': idToken}),
+        body: jsonEncode({
+          'idToken': idToken,
+          if (accessToken != null) 'accessToken': accessToken,
+        }),
       );
 
       final data = res.body.isNotEmpty ? jsonDecode(res.body) : null;
@@ -244,15 +254,10 @@ class AuthService {
   }
 
   String routeByRole(String? role) {
-    switch (role) {
-      case 'Admin':
-        return '/admin';
-      case 'ChuCoSo':
-        return '/owner';
-      case 'KhachHang':
-      default:
-        return '/customer';
-    }
+    final canonical = normalizeRole(role);
+    if (canonical == 'Admin') return '/admin';
+    if (canonical == 'ChuCoSo') return '/owner';
+    return '/customer';
   }
 
   Future<(bool ok, UserProfile? data, String? message)> getUserProfile() async {
@@ -431,6 +436,81 @@ class AuthService {
       return (false, message);
     } catch (e) {
       return (false, e.toString());
+    }
+  }
+
+  // Get current logged-in user information
+  Future<Map<String, dynamic>?> getCurrentUser() async {
+    try {
+      final token = await TokenStorage.getToken();
+      if (token == null) return null;
+
+      print('Getting current user profile from API...');
+      final response = await http.get(
+        Uri.parse('$_baseUrl/users/profile'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+
+      print('Profile API Response Status: ${response.statusCode}');
+      print('Profile API Response Body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        final json = jsonDecode(response.body);
+        if (json['success'] == true && json['data'] != null) {
+          final userData = json['data'];
+          
+          // Convert relative avatar path to absolute URL
+          if (userData['anhDaiDien'] != null) {
+            userData['avatarUrl'] = _toAbsoluteUrl(userData['anhDaiDien']);
+          }
+          
+          print('=== ADMIN PROFILE ===');
+          print(jsonEncode(userData));
+          return userData;
+        }
+      }
+
+      // If profile API fails, try to get user ID from session and fetch by ID
+      print('Profile API failed, trying fallback...');
+      final userId = await SessionManager.getUserId();
+      if (userId != null) {
+        print('Getting user by ID: $userId');
+        
+        final userResponse = await http.get(
+          Uri.parse('$_baseUrl/users/$userId'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+        );
+
+        print('User by ID Response Status: ${userResponse.statusCode}');
+        print('User by ID Response Body: ${userResponse.body}');
+
+        if (userResponse.statusCode == 200) {
+          final json = jsonDecode(userResponse.body);
+          if (json['success'] == true && json['data'] != null) {
+            final userData = json['data'];
+            
+            // Convert relative avatar path to absolute URL
+            if (userData['anhDaiDien'] != null) {
+              userData['avatarUrl'] = _toAbsoluteUrl(userData['anhDaiDien']);
+            }
+            
+            print('=== ADMIN PROFILE ===');
+            print(jsonEncode(userData));
+            return userData;
+          }
+        }
+      }
+      
+      return null;
+    } catch (e) {
+      print('Error getting current user: $e');
+      return null;
     }
   }
 }

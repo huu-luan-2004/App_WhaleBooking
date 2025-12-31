@@ -1,23 +1,12 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:hotel_booking_app/config/api_config.dart';
 
 import 'room_service.dart' show RoomAddress; // reuse existing data shape
 
 class MapsService {
-  static String get _baseUrl {
-    if (kIsWeb) return 'http://localhost:5000';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:5000';
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-      case TargetPlatform.linux:
-      case TargetPlatform.fuchsia:
-        return 'http://localhost:5000';
-    }
-  }
+  static String get _baseUrl => ApiConfig.baseOrigin;
 
   /// Reverse geocode: coordinates -> address using backend API.
   /// Returns null if not found or error occurs.

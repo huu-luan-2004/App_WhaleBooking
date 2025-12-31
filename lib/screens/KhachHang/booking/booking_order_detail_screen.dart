@@ -3,6 +3,7 @@ import '../../../services/booking_service.dart';
 import '../../../services/payment_service.dart';
 import 'payment_screen.dart';
 import '../cancel_booking/cancel_booking_screen.dart';
+import '../../../widgets/room_location_widget.dart';
 
 class BookingOrderDetailScreen extends StatefulWidget {
   final int bookingId;
@@ -95,6 +96,12 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
     final b = _booking ?? widget.initialItem ?? {};
     final tenPhong = b['P_TenPhong'] ?? b['tenPhong'] ?? 'Phòng';
     final coSo = b['CS_TenCoSo'] ?? b['tenCoSo'] ?? '';
+    final int? roomId = () {
+      final v = b['IdPhong'] ?? b['idPhong'] ?? b['RoomId'] ?? b['roomId'] ?? b['P_IdPhong'];
+      if (v is int) return v;
+      if (v is String) return int.tryParse(v);
+      return null;
+    }();
     final guests = b['SoKhach'] ?? b['soKhach'] ?? b['guests'];
     final checkIn = DateTime.tryParse((b['NgayNhanPhong'] ?? b['ngayNhanPhong'] ?? '').toString());
     final checkOut = DateTime.tryParse((b['NgayTraPhong'] ?? b['ngayTraPhong'] ?? '').toString());
@@ -145,13 +152,22 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(tenPhong.toString(), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                            Text(tenPhong.toString(), 
+                                 style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                                 overflow: TextOverflow.ellipsis,
+                                 maxLines: 2),
                             const SizedBox(height: 4),
-                            if (coSo.toString().isNotEmpty) Text(coSo.toString(), style: theme.textTheme.bodyMedium),
+                            if (coSo.toString().isNotEmpty) 
+                              Text(coSo.toString(), 
+                                   style: theme.textTheme.bodyMedium,
+                                   overflow: TextOverflow.ellipsis,
+                                   maxLines: 1),
                             if (checkIn != null && checkOut != null)
                               Text(
                                 '${checkIn.day}/${checkIn.month} - ${checkOut.day}/${checkOut.month}${guests != null ? ' • $guests khách' : ''}',
                                 style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
                               ),
                           ],
                         ),
@@ -185,6 +201,28 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
                   ),
 
                   const SizedBox(height: 12),
+                  // Khách sạn & Bản đồ vị trí (giống chi tiết phòng)
+                  if (coSo.toString().isNotEmpty) ...[
+                    Text('Khách sạn', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(coSo.toString(), style: theme.textTheme.bodyMedium),
+                    const SizedBox(height: 10),
+                  ],
+                  Builder(builder: (context) {
+                    if (roomId == null) {
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: theme.colorScheme.outlineVariant),
+                        ),
+                        child: Text('Không tìm thấy vị trí phòng để hiển thị bản đồ.',
+                            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                      );
+                    }
+                    return RoomLocationWidget(roomId: roomId, mapHeight: 220);
+                  }),
+                  const SizedBox(height: 16),
                   if (_totalPrice > 0) ...[
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -224,7 +262,9 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
                         children: const [
                           Icon(Icons.check_circle, color: Colors.green),
                           SizedBox(width: 8),
-                          Expanded(child: Text('Đã thanh toán đầy đủ. Cảm ơn bạn!')),
+                          Expanded(child: Text('Đã thanh toán đầy đủ. Cảm ơn bạn!',
+                                                   overflow: TextOverflow.ellipsis,
+                                                   maxLines: 2)),
                         ],
                       ),
                     )
@@ -279,7 +319,8 @@ class _BookingOrderDetailScreenState extends State<BookingOrderDetailScreen> {
                             ),
                           );
                         },
-                        child: const Text('Thanh toán ngay (cọc 30% hoặc 100%)'),
+                        child: const Text('Thanh toán ngay',
+                                          overflow: TextOverflow.ellipsis),
                       ),
                     ),
                   ]
@@ -351,8 +392,12 @@ class _PaymentTile extends StatelessWidget {
                 ? Colors.red
                 : theme.colorScheme.primary,
       ),
-      title: Text(item['NoiDung']?.toString() ?? item['noiDung']?.toString() ?? 'Giao dịch'),
-      subtitle: Text('Trạng thái: $status'),
+      title: Text(item['NoiDung']?.toString() ?? item['noiDung']?.toString() ?? 'Giao dịch',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1),
+      subtitle: Text('Trạng thái: $status',
+                     overflow: TextOverflow.ellipsis,
+                     maxLines: 1),
       trailing: amtStr.isNotEmpty ? Text(amtStr, style: theme.textTheme.titleSmall) : null,
     );
   }

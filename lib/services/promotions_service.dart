@@ -1,25 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:hotel_booking_app/config/api_config.dart';
 import 'package:http/http.dart' as http;
 
 import 'token_storage.dart';
 import '../models/room.dart';
 
 class PromotionsService {
-  static String get _baseUrl {
-    if (kIsWeb) return 'http://localhost:5000/api';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:5000/api';
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-      case TargetPlatform.linux:
-      case TargetPlatform.fuchsia:
-        return 'http://localhost:5000/api';
-    }
-  }
+  static String get _baseUrl => ApiConfig.apiBase;
 
   Future<(bool ok, String message, int assigned)> assignPromotion({
     required int idKhuyenMai,

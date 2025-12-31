@@ -155,10 +155,15 @@ class _PaymentScreenState extends State<PaymentScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Text(widget.roomName, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(widget.roomName, 
+                       style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                       overflow: TextOverflow.ellipsis,
+                       maxLines: 2),
                   const SizedBox(height: 4),
                   Text('${widget.dateRange.start.day}/${widget.dateRange.start.month} - ${widget.dateRange.end.day}/${widget.dateRange.end.month} • $nights đêm • ${widget.guests} khách',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2),
                   if (widget.totalPrice != null) ...[
                     const SizedBox(height: 4),
                     Text('Tổng tiền: ${_fmtCurrency(widget.totalPrice!)}', style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)),
@@ -173,7 +178,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       value: 'deposit',
                       // ignore: deprecated_member_use
                       groupValue: _mode,
-                      title: Text(depositText),
+                      title: Text(depositText, 
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 2),
                       // ignore: deprecated_member_use
                       onChanged: (v) => setState(() => _mode = v!),
                     ),
@@ -202,6 +209,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                             child: Text(
                               'Thanh toán bổ sung phần còn lại cho đơn đặt phòng này',
                               style: theme.textTheme.bodyMedium,
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2,
                             ),
                           ),
                         ],
@@ -282,8 +291,12 @@ class _PaymentTile extends StatelessWidget {
                 ? Colors.red
                 : theme.colorScheme.primary,
       ),
-      title: Text(item['NoiDung']?.toString() ?? item['noiDung']?.toString() ?? 'Giao dịch'),
-      subtitle: Text('Trạng thái: $status'),
+      title: Text(item['NoiDung']?.toString() ?? item['noiDung']?.toString() ?? 'Giao dịch',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1),
+      subtitle: Text('Trạng thái: $status',
+                     overflow: TextOverflow.ellipsis,
+                     maxLines: 1),
       trailing: amtStr.isNotEmpty ? Text(amtStr, style: theme.textTheme.titleSmall) : null,
     );
   }

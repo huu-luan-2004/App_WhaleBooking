@@ -75,7 +75,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
       _confirming = true;
       _statusText = 'Đang xác nhận thanh toán...';
     });
-    final (ok, _data, msg) = await _service.vnpayConfirmFromUrl(url);
+    final (ok, data, msg) = await _service.vnpayConfirmFromRawUrl(url);
     if (!mounted) return;
     setState(() {
       _confirming = false;
@@ -83,11 +83,23 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
       _statusText = ok ? 'Đã xác nhận thanh toán thành công.' : (msg ?? 'Xác nhận thanh toán thất bại');
     });
     if (ok) {
-      // Tự động hoàn tất và trở về màn hình thanh toán (trên đó sẽ làm mới & điều hướng về "Đơn của tôi")
-      Navigator.of(context).pop(true);
+      // Nếu server trả về id đặt phòng, chuyển cho caller
+      final id = _extractBookingId(data);
+      if (id != null) {
+        Navigator.of(context).pop(id);
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_statusText!)));
     }
+  }
+
+  int? _extractBookingId(Map<String, dynamic>? data) {
+    if (data == null) return null;
+    final id = data['idDatPhong'] ?? data['bookingId'] ?? data['id'] ?? data['maDatPhong'];
+    if (id is int) return id;
+    return int.tryParse(id?.toString() ?? '');
   }
 
   @override

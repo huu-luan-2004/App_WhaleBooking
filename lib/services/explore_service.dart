@@ -1,40 +1,17 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:hotel_booking_app/config/api_config.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/accommodation.dart';
 import '../models/room.dart';
 
 class ExploreService {
-  static String get _baseUrl {
-    if (kIsWeb) return 'http://localhost:5000';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:5000';
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-      case TargetPlatform.linux:
-      case TargetPlatform.fuchsia:
-        return 'http://localhost:5000';
-    }
-  }
+  static String get _baseUrl => ApiConfig.baseOrigin;
 
   // Origin without /api, used to resolve relative image paths from backend
-  static String get _baseOrigin {
-    if (kIsWeb) return 'http://localhost:5000';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:5000';
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-      case TargetPlatform.linux:
-      case TargetPlatform.fuchsia:
-        return 'http://localhost:5000';
-    }
-  }
+  static String get _baseOrigin => ApiConfig.baseOrigin;
 
   static String? _resolveAbsolute(String? url) {
     if (url == null || url.isEmpty) return null;

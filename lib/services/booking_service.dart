@@ -1,22 +1,11 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:hotel_booking_app/config/api_config.dart';
 import 'token_storage.dart';
 
 class BookingService {
-  static String get _baseUrl {
-    if (kIsWeb) return 'http://localhost:5000/api';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:5000/api';
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-      case TargetPlatform.linux:
-      case TargetPlatform.fuchsia:
-        return 'http://localhost:5000/api';
-    }
-  }
+  static String get _baseUrl => ApiConfig.apiBase;
 
   Future<(bool ok, int? id, String? message)> createBooking({
     required int roomId,
@@ -26,6 +15,8 @@ class BookingService {
     required String contactName,
     required String contactPhone,
     num? totalPrice,
+    String? paymentMethod,
+    String? holdToken,
   }) async {
     try {
       final token = await TokenStorage.getToken();
@@ -53,6 +44,8 @@ class BookingService {
         'tenNguoiDat': contactName,
         'contactPhone': contactPhone,
         'soDienThoai': contactPhone,
+        if (paymentMethod != null && paymentMethod.isNotEmpty) 'paymentMethod': paymentMethod,
+        if (holdToken != null && holdToken.isNotEmpty) 'holdToken': holdToken,
       };
 
       final res = await http.post(

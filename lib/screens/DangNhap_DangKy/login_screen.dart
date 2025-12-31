@@ -51,9 +51,9 @@ class _LoginScreenState extends State<LoginScreen> {
     if (ok) {
       Navigator.of(context).pushReplacementNamed(_auth.routeByRole(role));
     } else {
-      setState(() {
-        _error = message;
-      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message ?? 'Đăng nhập Google thất bại')),
+      );
     }
     setState(() {
       _loadingGoogle = false;

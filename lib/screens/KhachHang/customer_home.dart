@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:hotel_booking_app/screens/KhachHang/tabs/profile_tab.dart';
 import 'package:hotel_booking_app/screens/KhachHang/tabs/explore_tab.dart';
@@ -54,6 +55,36 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     );
   }
 
+  Widget _luxuryRingIcon(IconData data, BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            theme.colorScheme.primary,
+            theme.colorScheme.secondary,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: theme.colorScheme.primary.withOpacity(0.3),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Icon(
+        data, 
+        color: theme.colorScheme.onPrimary,
+        size: 20,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -69,53 +100,115 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         leadingWidth: 56,
         leading: Padding(
           padding: const EdgeInsets.only(left: 12),
-          child: Image.asset('assets/branding/whale_logo.png', height: 28, fit: BoxFit.contain),
+          child: Image.asset(
+            'assets/branding/whale_logo.png', 
+            height: 32, 
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) => Icon(
+              Icons.bubble_chart,
+              size: 32,
+              color: Colors.white,
+            ),
+          ),
         ),
         title: _index == 0
             ? _SearchInAppBar(onSearch: (q) => _exploreKey.currentState?.performSearch(q))
-            : Text(_title),
+            : Text(_title, style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              )),
+        backgroundColor: const Color(0xFF1A1A2E),
+        elevation: 4,
+        shadowColor: Colors.black.withOpacity(0.3),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
         actions: _index == 0
             ? [
-                IconButton(
-                  tooltip: 'Thông báo hệ thống',
-                  icon: const Icon(Icons.notifications_none_outlined),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Thông báo đang phát triển.')),
-                    );
-                  },
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: IconButton(
+                    tooltip: 'Thông báo hệ thống',
+                    icon: const Icon(
+                      Icons.notifications_none_outlined,
+                      color: Colors.white,
+                    ),
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Thông báo đang phát triển.')),
+                      );
+                    },
+                  ),
                 ),
-                const SizedBox(width: 4),
-                _TopAvatarButton(onTap: () => setState(() => _index = 2)),
                 const SizedBox(width: 8),
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: _TopAvatarButton(onTap: () => setState(() => _index = 2)),
+                ),
+                const SizedBox(width: 12),
               ]
             : null,
       ),
       body: pages[_index],
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
-        items: [
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.explore_outlined),
-            activeIcon: _ringIcon(Icons.explore, context),
-            label: 'Khám phá',
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Theme.of(context).colorScheme.surface,
+              Theme.of(context).colorScheme.primaryContainer.withOpacity(0.03),
+            ],
           ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.receipt_long_outlined),
-            activeIcon: _ringIcon(Icons.receipt_long, context),
-            label: 'Đơn đặt',
+          boxShadow: [
+            BoxShadow(
+              color: Theme.of(context).colorScheme.shadow.withOpacity(0.08),
+              blurRadius: 12,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: BottomNavigationBar(
+          currentIndex: _index,
+          onTap: (i) => setState(() => _index = i),
+          items: [
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.explore_outlined),
+              activeIcon: _luxuryRingIcon(Icons.explore, context),
+              label: 'Khám phá',
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.receipt_long_outlined),
+              activeIcon: _luxuryRingIcon(Icons.receipt_long, context),
+              label: 'Đơn đặt',
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.person_outline),
+              activeIcon: _luxuryRingIcon(Icons.person, context),
+              label: 'Cá nhân',
+            ),
+          ],
+          selectedItemColor: Theme.of(context).colorScheme.primary,
+          unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          backgroundColor: Colors.transparent,
+          type: BottomNavigationBarType.fixed,
+          showUnselectedLabels: true,
+          elevation: 0,
+          selectedLabelStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
           ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.person_outline),
-            activeIcon: _ringIcon(Icons.person, context),
-            label: 'Cá nhân',
+          unselectedLabelStyle: const TextStyle(
+            fontWeight: FontWeight.w500,
+            fontSize: 11,
           ),
-        ],
-        selectedItemColor: Theme.of(context).colorScheme.primary,
-        unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
-        type: BottomNavigationBarType.fixed,
-        showUnselectedLabels: true,
+        ),
       ),
     );
   }
@@ -178,6 +271,9 @@ class _TopAvatarButton extends StatelessWidget {
       builder: (context, snapshot) {
         final user = snapshot.data ?? FirebaseAuth.instance.currentUser;
         final photo = user?.photoURL;
+        
+        // Debug logging
+        print('Avatar Debug - User: ${user?.email}, PhotoURL: $photo, DisplayName: ${user?.displayName}');
         String initials = '';
         final name = user?.displayName?.trim();
         if (name != null && name.isNotEmpty) {

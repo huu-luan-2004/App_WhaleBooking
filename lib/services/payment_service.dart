@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:hotel_booking_app/config/api_config.dart';
 import 'token_storage.dart';
 
 class PaymentInitData {
@@ -17,19 +18,7 @@ class PaymentInitData {
 }
 
 class PaymentService {
-  static String get _baseUrl {
-    if (kIsWeb) return 'http://localhost:5000/api';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:5000/api';
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-      case TargetPlatform.linux:
-      case TargetPlatform.fuchsia:
-        return 'http://localhost:5000/api';
-    }
-  }
+  static String get _baseUrl => ApiConfig.apiBase;
 
   Future<double?> getDepositRate() async {
     try {
@@ -43,6 +32,141 @@ class PaymentService {
       }
     } catch (_) {}
     return null;
+  }
+
+  // New direct init: server will create Booking after successful payment
+  Future<(bool ok, PaymentInitData? data, String? message)> initDirectPayment({
+    required int roomId,
+    required DateTime checkIn,
+    required DateTime checkOut,
+    required int guests,
+    required String contactName,
+    required String contactPhone,
+    num? totalPrice,
+    String? holdToken,
+    String? paymentMode,
+  }) async {
+    try {
+      final token = await TokenStorage.getToken();
+      if (token == null) return (false, null, 'Thiếu phiên đăng nhập');
+
+      final body = {
+        // Align keys to backend flexibility
+        'roomId': roomId,
+        'RoomId': roomId,
+        'idPhong': roomId,
+        'IdPhong': roomId,
+        'checkIn': checkIn.toIso8601String(),
+        'CheckIn': checkIn.toIso8601String(),
+        'ngayNhanPhong': checkIn.toIso8601String(),
+        'NgayNhanPhong': checkIn.toIso8601String(),
+        'checkOut': checkOut.toIso8601String(),
+        'CheckOut': checkOut.toIso8601String(),
+        'ngayTraPhong': checkOut.toIso8601String(),
+        'NgayTraPhong': checkOut.toIso8601String(),
+        if (totalPrice != null) 'TongTien': totalPrice,
+        'guests': guests,
+        'soKhach': guests,
+        'contactName': contactName,
+        'tenNguoiDat': contactName,
+        'contactPhone': contactPhone,
+        'soDienThoai': contactPhone,
+        if (holdToken != null && holdToken.isNotEmpty) 'holdToken': holdToken,
+        if (paymentMode != null && paymentMode.isNotEmpty) 'paymentMode': paymentMode,
+      };
+
+      final res = await http.post(
+        Uri.parse('$_baseUrl/payments/init-direct'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode(body),
+      );
+
+      final json = res.body.isNotEmpty ? jsonDecode(res.body) : null;
+      if (res.statusCode == 200 && json is Map && (json['success'] == true || json['data'] != null)) {
+        final d = (json['data'] is Map) ? json['data'] : json;
+        final tx = (d['maGiaoDich'] ?? d['transactionId'] ?? '').toString();
+        final ord = (d['maDonHang'] ?? d['orderCode'] ?? '').toString();
+        final redirect = (d['redirectUrl'] ?? d['url'] ?? '').toString();
+        final fallback = (d['fallbackUrl'] ?? d['failUrl'])?.toString();
+        if (redirect.isNotEmpty) {
+          return (true, PaymentInitData(transactionId: tx, orderCode: ord, redirectUrl: redirect, fallbackUrl: fallback), null);
+        }
+      }
+      final msg = (json is Map && json['message'] != null)
+          ? json['message'].toString()
+          : 'Khởi tạo thanh toán trực tiếp thất bại (${res.statusCode})';
+      return (false, null, msg);
+    } catch (e) {
+      return (false, null, e.toString());
+    }
+  }
+
+  // General init: backend enforces deposit/full via isCoc flag
+  Future<(bool ok, PaymentInitData? data, String? message)> initGeneralPayment({
+    required int roomId,
+    required DateTime checkIn,
+    required DateTime checkOut,
+    required int guests,
+    required String contactName,
+    required String contactPhone,
+    bool isCoc = false,
+    num? totalPrice,
+    String? holdToken,
+  }) async {
+    try {
+      final token = await TokenStorage.getToken();
+      if (token == null) return (false, null, 'Thiếu phiên đăng nhập');
+
+      final body = {
+        'roomId': roomId,
+        'idPhong': roomId,
+        'checkIn': checkIn.toIso8601String(),
+        'ngayNhanPhong': checkIn.toIso8601String(),
+        'checkOut': checkOut.toIso8601String(),
+        'ngayTraPhong': checkOut.toIso8601String(),
+        'guests': guests,
+        'soKhach': guests,
+        'contactName': contactName,
+        'tenNguoiDat': contactName,
+        'contactPhone': contactPhone,
+        'soDienThoai': contactPhone,
+        'isCoc': isCoc,
+        if (holdToken != null && holdToken.isNotEmpty) 'holdToken': holdToken,
+        if (totalPrice != null) 'TongTien': totalPrice,
+      };
+
+      final res = await http.post(
+        Uri.parse('$_baseUrl/payments/init'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode(body),
+      );
+
+      final json = res.body.isNotEmpty ? jsonDecode(res.body) : null;
+      if (res.statusCode == 200 && json is Map && (json['success'] == true || json['data'] != null)) {
+        final d = (json['data'] is Map) ? json['data'] : json;
+        final tx = (d['maGiaoDich'] ?? d['transactionId'] ?? '').toString();
+        final ord = (d['maDonHang'] ?? d['orderCode'] ?? '').toString();
+        final redirect = (d['redirectUrl'] ?? d['url'] ?? '').toString();
+        final fallback = (d['fallbackUrl'] ?? d['failUrl'])?.toString();
+        if (redirect.isNotEmpty) {
+          return (true, PaymentInitData(transactionId: tx, orderCode: ord, redirectUrl: redirect, fallbackUrl: fallback), null);
+        }
+      }
+      final msg = (json is Map && json['message'] != null)
+          ? json['message'].toString()
+          : 'Khởi tạo thanh toán thất bại (${res.statusCode})';
+      return (false, null, msg);
+    } catch (e) {
+      return (false, null, e.toString());
+    }
   }
 
   // Legacy initPayment removed per new API design
@@ -132,6 +256,36 @@ class PaymentService {
       });
       if (params.isEmpty) return (false, null, 'Thiếu tham số vnp_*');
       return await vnpayConfirm(params);
+    } catch (e) {
+      return (false, null, e.toString());
+    }
+  }
+
+  // New: let backend parse URL and confirm, returning booking id on success
+  Future<(bool ok, Map<String, dynamic>? data, String? message)> vnpayConfirmFromRawUrl(String url) async {
+    try {
+      final token = await TokenStorage.getToken();
+      if (token == null) return (false, null, 'Thiếu phiên đăng nhập');
+      final res = await http.post(
+        Uri.parse('$_baseUrl/payments/vnpay-confirm-from-url'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({'url': url}),
+      );
+      final json = res.body.isNotEmpty ? jsonDecode(res.body) : null;
+      if (res.statusCode == 200 && json is Map && (json['success'] == true || json['data'] != null)) {
+        Map<String, dynamic>? data;
+        final raw = (json['data'] ?? json);
+        if (raw is Map) data = raw.cast<String, dynamic>();
+        return (true, data, null);
+      }
+      final msg = (json is Map && json['message'] != null)
+          ? json['message'].toString()
+          : 'Xác nhận thanh toán thất bại (${res.statusCode})';
+      return (false, null, msg);
     } catch (e) {
       return (false, null, e.toString());
     }

@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import '../../../models/room.dart';
 import '../../../services/auth_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'payment_screen.dart';
+import '../../../services/payment_service.dart';
+import '../../../services/hold_service.dart';
 import '../../../services/booking_service.dart';
+import 'payment_webview.dart';
+import 'booking_order_detail_screen.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:hotel_booking_app/config/api_config.dart';
 
 class BookingDetailScreen extends StatefulWidget {
   final RoomItem room;
@@ -21,19 +25,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   final _phoneCtrl = TextEditingController();
   bool _loadingProfile = true;
 
-  String _baseOrigin() {
-    if (kIsWeb) return 'http://localhost:5000';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:5000';
-      case TargetPlatform.iOS:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-      case TargetPlatform.linux:
-      case TargetPlatform.fuchsia:
-        return 'http://localhost:5000';
-    }
-  }
+  String _baseOrigin() => ApiConfig.baseOrigin;
 
   String? _resolveImageUrl(String? url) {
     if (url == null || url.isEmpty) return null;
@@ -95,18 +87,56 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
   }
 
-  Future<void> _pickDates() async {
+  Future<void> _pickCheckIn() async {
     final now = DateTime.now();
-    final initStart = now.add(const Duration(days: 1));
-    final initEnd = now.add(const Duration(days: 2));
-    final result = await showDateRangePicker(
+    final firstDate = DateTime(now.year, now.month, now.day);
+    final lastDate = firstDate.add(const Duration(days: 365));
+    final init = _range?.start ?? firstDate.add(const Duration(days: 1));
+    final picked = await showDatePicker(
       context: context,
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 365)),
-      initialDateRange: _range ?? DateTimeRange(start: initStart, end: initEnd),
+      initialDate: init,
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
-    if (result != null) setState(() => _range = result);
+    if (picked != null) {
+      setState(() {
+        final start = DateTime(picked.year, picked.month, picked.day);
+        DateTime end = _range?.end ?? start.add(const Duration(days: 1));
+        if (!end.isAfter(start)) {
+          end = start.add(const Duration(days: 1));
+        }
+        _range = DateTimeRange(start: start, end: end);
+      });
+    }
   }
+
+  Future<void> _pickCheckOut() async {
+    if (_range == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng chọn ngày nhận phòng trước.')));
+      return;
+    }
+    final now = DateTime.now();
+    final firstDate = _range!.start.add(const Duration(days: 1));
+    final lastDate = DateTime(now.year, now.month, now.day).add(const Duration(days: 365));
+    final init = _range!.end.isAfter(_range!.start)
+        ? _range!.end
+        : _range!.start.add(const Duration(days: 1));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: init,
+      firstDate: firstDate,
+      lastDate: lastDate,
+    );
+    if (picked != null) {
+      setState(() {
+        final end = DateTime(picked.year, picked.month, picked.day);
+        final start = _range!.start;
+        _range = DateTimeRange(start: start, end: end);
+      });
+    }
+  }
+
+  // Removed fancy bottom sheet date range selector in favor of simple pickers
 
   Future<void> _confirmBooking() async {
     if (_range == null) {
@@ -118,7 +148,6 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       return;
     }
 
-    final svc = BookingService();
     final start = _range!.start;
     final end = _range!.end;
     final name = _nameCtrl.text.trim();
@@ -130,7 +159,113 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       builder: (_) => const Center(child: CircularProgressIndicator()),
     );
 
-    final result = await svc.createBooking(
+    // Acquire a hold first to avoid race conditions and validate availability
+    final holdSvc = HoldService();
+    final (okHold, holdToken, holdMsg) = await holdSvc.acquireHold(
+      roomId: widget.room.id,
+      checkIn: start,
+      checkOut: end,
+      ttlMinutes: 15,
+    );
+    if (!okHold || holdToken == null || holdToken.isEmpty) {
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(holdMsg ?? 'Giữ chỗ thất bại, vui lòng thử lại.')));
+      }
+      return;
+    }
+
+    // Close loading to let user choose payment mode
+    if (mounted) Navigator.of(context).pop();
+
+    // Let user choose payment method (e.g., VNPay or Pay Later)
+    final paymentMode = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: false,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Chọn phương thức thanh toán',
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () => Navigator.of(ctx).pop('vnpay'),
+                  icon: const Icon(Icons.account_balance_wallet_outlined),
+                  label: const Text('Thanh toán qua VNPay'),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(ctx).pop('pay-later'),
+                  icon: const Icon(Icons.schedule_outlined),
+                  label: const Text('Thanh toán sau / tại quầy'),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Chọn VNPay để trả online ngay, hoặc Thanh toán sau để tạo đơn và trả sau.',
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (!mounted) return;
+    if (paymentMode == null) {
+      // User cancelled selection
+      return;
+    }
+
+    // Show loading again while initializing payment
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+
+    if (paymentMode == 'pay-later') {
+      // Create booking without online payment; mark method and bind hold
+      final bookingSvc = BookingService();
+      final (okCreate, bookingId, createMsg) = await bookingSvc.createBooking(
+        roomId: widget.room.id,
+        checkIn: start,
+        checkOut: end,
+        guests: _guests,
+        contactName: name,
+        contactPhone: phone,
+        totalPrice: totalPrice,
+        paymentMethod: 'pay-later',
+        holdToken: holdToken,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      if (!(okCreate && bookingId != null)) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(createMsg ?? 'Tạo đơn thất bại')));
+        return;
+      }
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => BookingOrderDetailScreen(bookingId: bookingId!),
+        ),
+      );
+      return;
+    }
+
+    // Initialize VNPay payment; server will create booking after successful payment
+    final paySvc = PaymentService();
+    final (okInit, initData, initMsg) = await paySvc.initDirectPayment(
       roomId: widget.room.id,
       checkIn: start,
       checkOut: end,
@@ -138,26 +273,34 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       contactName: name,
       contactPhone: phone,
       totalPrice: totalPrice,
+      holdToken: holdToken,
+      paymentMode: 'vnpay',
     );
     if (!mounted) return;
     Navigator.of(context).pop();
-    final (ok, id, message) = result;
-    if (!ok || id == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message ?? 'Tạo đơn thất bại')));
+    if (!okInit || initData == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(initMsg ?? 'Khởi tạo thanh toán thất bại')));
       return;
     }
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => PaymentScreen(
-          bookingId: id,
-          roomName: widget.room.name,
-          dateRange: _range!,
-          guests: _guests,
-          totalPrice: totalPrice,
-        ),
-      ),
+    // Open VNPay in WebView and wait for confirmation
+    final returned = await Navigator.of(context).push<int?>(
+      MaterialPageRoute(builder: (_) => PaymentWebViewScreen(url: initData.redirectUrl)),
     );
+    if (!mounted) return;
+    if (returned != null) {
+      // Navigate to booking order detail using created id
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => BookingOrderDetailScreen(
+            bookingId: returned,
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Thanh toán chưa hoàn tất hoặc thất bại')),
+      );
+    }
   }
 
   @override
@@ -173,21 +316,29 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           child: Row(
             children: [
               Expanded(
+                flex: 2,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(nights > 0 ? '$nights đêm' : 'Chưa chọn ngày', style: theme.textTheme.labelMedium),
+                    Text(nights > 0 ? '$nights đêm' : 'Chưa chọn ngày', 
+                         style: theme.textTheme.labelMedium,
+                         overflow: TextOverflow.ellipsis),
                     if (totalPrice != null)
-                      Text(_fmtCurrency(totalPrice!), style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w800)),
+                      Text(_fmtCurrency(totalPrice!), 
+                           style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w800),
+                           overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
-              SizedBox(
-                height: 48,
-                child: FilledButton(
-                  onPressed: _confirmBooking,
-                  child: const Text('Xác nhận đặt'),
+              const SizedBox(width: 8),
+              Flexible(
+                child: SizedBox(
+                  height: 48,
+                  child: FilledButton(
+                    onPressed: _confirmBooking,
+                    child: const Text('Xác nhận đặt'),
+                  ),
                 ),
               )
             ],
@@ -218,11 +369,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     Text(_fmtCurrency(widget.room.price!), style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 16),
 
-                  // Date range
-                  Text('Ngày nhận - trả phòng', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  // Date selection (two separate pickers)
+                  Text('Ngày nhận phòng', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   InkWell(
-                    onTap: _pickDates,
+                    onTap: _pickCheckIn,
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
                       width: double.infinity,
@@ -233,17 +384,50 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.calendar_month_outlined),
+                          const Icon(Icons.login),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                _range == null
-                  ? 'Chọn ngày'
-                  : '${_range!.start.day}/${_range!.start.month} - ${_range!.end.day}/${_range!.end.month} ($nights đêm)',
+                              _range == null
+                                  ? 'Chọn ngày nhận phòng'
+                                  : '${_range!.start.day}/${_range!.start.month}/${_range!.start.year}',
                               style: theme.textTheme.bodyLarge,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          Text('Thay đổi', style: TextStyle(color: theme.colorScheme.primary)),
+                          Text('Chọn', style: TextStyle(color: theme.colorScheme.primary)),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+                  Text('Ngày trả phòng', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  InkWell(
+                    onTap: _pickCheckOut,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: theme.colorScheme.outlineVariant),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.logout),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _range == null
+                                  ? 'Chọn ngày trả phòng'
+                                  : '${_range!.end.day}/${_range!.end.month}/${_range!.end.year} ($nights đêm)',
+                              style: theme.textTheme.bodyLarge,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Text('Chọn', style: TextStyle(color: theme.colorScheme.primary)),
                         ],
                       ),
                     ),
@@ -276,6 +460,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Họ và tên',
                       border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -285,6 +470,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Số điện thoại',
                       border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),
                   ),
                   if (_loadingProfile) ...[
@@ -306,11 +492,42 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   _SummaryRow(label: 'Số khách', value: '$_guests'),
                   _SummaryRow(label: 'Đơn giá', value: widget.room.price != null ? _fmtCurrency(widget.room.price!) : 'Liên hệ'),
                   _SummaryRow(label: 'Tổng tiền', value: totalPrice != null ? _fmtCurrency(totalPrice!) : '-'),
+                  
+                  // Add extra spacing to prevent keyboard overflow
+                  const SizedBox(height: 100),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+}
+
+class _PresetChip extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _PresetChip({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [theme.colorScheme.primaryContainer, theme.colorScheme.secondaryContainer],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(label, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onPrimaryContainer)),
       ),
     );
   }
